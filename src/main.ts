@@ -1,5 +1,6 @@
 import './style.css'
 import { GameAdapter } from './ui/adapter'
+import { loadStats, saveStats, recordFloor, type RunStats } from './core'
 import { t, type Lang } from './ui/i18n'
 import type { Dir, Color } from './core'
 
@@ -23,6 +24,8 @@ app.innerHTML = `
     <span id="lm-floor"></span>
     <span id="lm-targets"></span>
     <span id="lm-status"></span>
+    <span id="lm-score"></span>
+    <span id="lm-stats"></span>
   </div>
   <div class="lm-canvas-wrap"><canvas id="lm-canvas" width="640" height="640" role="img" aria-label="LightMaze grid"></canvas></div>
   <div class="lm-hint" id="lm-hint"></div>
@@ -42,6 +45,8 @@ const els = {
   floor: document.getElementById('lm-floor')!,
   targets: document.getElementById('lm-targets')!,
   status: document.getElementById('lm-status')!,
+  score: document.getElementById('lm-score')!,
+  stats: document.getElementById('lm-stats')!,
   hint: document.getElementById('lm-hint')!,
   fire: document.getElementById('lm-fire') as HTMLButtonElement,
   reset: document.getElementById('lm-reset') as HTMLButtonElement,
@@ -53,6 +58,7 @@ let paused = false
 let seed = (Date.now() % 100000) | 0
 let floorNum = 1
 let game = new GameAdapter(seed, floorNum)
+let stats: RunStats = loadStats(localStorage)
 
 // audio
 let audioCtx: AudioContext | null = null
@@ -173,12 +179,19 @@ function updateMeta() {
   els.mute.textContent = muted ? t(lang, 'unmute') : t(lang, 'mute')
   els.lang.textContent = t(lang, 'lang')
   els.reset.textContent = lang === 'en' ? 'Reset' : '重置'
+  const sc = game.score
+  els.score.textContent = sc ? `Score ${sc.score} · Combo ${sc.maxCombo}` : ''
+  els.stats.textContent = `Best ${stats.bestFloor} · Crystals ${stats.totalCrystals} · MaxCombo ${stats.longestCombo}`
 }
 
 function fire() {
   if (paused) return
   game.fire()
   beep(game.hitIds.length === game.grid.targets.length ? 880 : 440)
+  if (game.hitIds.length === game.grid.targets.length && game.grid.targets.length > 0) {
+    stats = recordFloor(stats, floorNum, game.hitIds.length, game.score?.maxCombo ?? 0)
+    saveStats(localStorage, stats)
+  }
   updateMeta(); render()
 }
 

@@ -1,4 +1,4 @@
-import { generateFloor, traceBeam, stepBeam, type GeneratedFloor, type Beam, type Dir, type Grid, type BeamEvent } from '../core'
+import { generateFloor, traceBeam, stepBeam, scoreBeam, type GeneratedFloor, type Beam, type Dir, type Grid, type BeamEvent, type ScoreResult } from '../core'
 
 export interface BeamPathCell { x: number; y: number; dir: Dir; color: string }
 
@@ -9,6 +9,7 @@ export class GameAdapter {
   events: BeamEvent[] = []
   steps = 0
   hitIds: string[] = []
+  score: ScoreResult | null = null
 
   constructor(seed: number, floorNum: number) {
     this.floor = generateFloor(seed, floorNum)
@@ -26,6 +27,7 @@ export class GameAdapter {
     this.events = r.events
     this.steps = r.steps
     this.hitIds = [...new Set(r.events.filter(e => e.type === 'hit').map(e => (e as { targetId: string }).targetId))]
+    this.score = scoreBeam(r.events, g.targets)
     this.fired = true
   }
 
