@@ -84,21 +84,18 @@ export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
       continue
     }
     const target = targetAt(grid, nx, ny)
+    const prism = prismAt(grid, nx, ny)
     if (target) {
       for (const g of group) {
         events.push({ type: 'hit', targetId: target.id, color: g.beam.color, x: nx, y: ny })
       }
-      continue
     }
-    const prism = prismAt(grid, nx, ny)
     if (prism) {
       events.push({ type: 'prism', kind: prism.kind, x: nx, y: ny })
       if (prism.kind === 'merge') {
-        // combine all beams in this group into one
         let color = group[0].beam.color
         for (let i = 1; i < group.length; i++) color = mixColors(color, group[i].beam.color)
         events.push({ type: 'merge', x: nx, y: ny, color })
-        // merge prism: beam continues straight with mixed color
         next.push({ x: nx, y: ny, dir: group[0].beam.dir, color, id: group[0].beam.id })
         continue
       }
@@ -119,7 +116,6 @@ export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
         }
         continue
       }
-      // directional prisms
       for (const g of group) {
         let dir = g.beam.dir
         if (prism.kind === 'bend-left') dir = rotateDir(dir, -1)
@@ -127,6 +123,12 @@ export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
         else if (prism.kind === 'rotate') dir = rotateDir(dir, 1)
         else if (prism.kind === 'mirror-slash' || prism.kind === 'mirror-backslash') dir = reflect(dir, prism.kind)
         next.push({ x: nx, y: ny, dir, color: g.beam.color, id: g.beam.id })
+      }
+      continue
+    }
+    if (target) {
+      for (const g of group) {
+        next.push({ x: nx, y: ny, dir: g.beam.dir, color: g.beam.color, id: g.beam.id })
       }
       continue
     }

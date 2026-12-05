@@ -18,11 +18,11 @@ describe('straight beam', () => {
     expect(r.beams[0]).toMatchObject({ x: 1, y: 0, dir: 'right' })
   })
 
-  it('hits a target and terminates', () => {
+  it('hits a target and passes through', () => {
     const g = makeGrid({ targets: [{ x: 3, y: 0, color: 'white', id: 't1' }] })
     const r = traceBeam(g, [{ x: 0, y: 0, dir: 'right', color: 'white', id: 1 }])
     expect(r.events.some(e => e.type === 'hit' && e.targetId === 't1')).toBe(true)
-    expect(r.beams).toHaveLength(0)
+    expect(r.events.filter(e => e.type === 'hit')).toHaveLength(1)
   })
 })
 

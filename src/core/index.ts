@@ -1,3 +1,6 @@
 export * from './types'
 export { stepBeam, traceBeam, mixColors, rotateDir, DIRS } from './beam'
 export type { StepResult } from './beam'
+export { generateFloor, isSolvable, FLOOR_RULES } from './generator'
+export type { GeneratedFloor } from './generator'
+export { mulberry32 } from './random'
