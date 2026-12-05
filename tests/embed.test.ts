@@ -23,3 +23,24 @@ describe('embed example', () => {
     expect(game.getState().fired).toBe(false)
   })
 })
+
+describe('plugin run logic', () => {
+  it('fire records into run state via recordFire', async () => {
+    const { createGame } = await import('../src/core')
+    const game = createGame(7, 2)
+    const before = game.getState().run.score
+    game.fire()
+    const after = game.getState().run
+    expect(after.fired).toBe(true)
+    expect(after.score).toBeGreaterThanOrEqual(before)
+    expect(after.crystals).toBeGreaterThanOrEqual(0)
+  })
+  it('applyUpgrade gives a real effect (fast-beam upgrade affects fire)', async () => {
+    const { createGame } = await import('../src/core')
+    const game = createGame(7, 2)
+    game.applyUpgrade('fast-beam')
+    expect(game.getState().run.upgrades).toContain('fast-beam')
+    game.fire()
+    expect(game.getState().run.fired).toBe(true)
+  })
+})

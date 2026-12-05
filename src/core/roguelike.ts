@@ -91,6 +91,8 @@ export function recordFire(state: RunState, result: ScoreResult, _targetCount = 
     crystals: state.crystals + result.hits,
     fired: true,
     burstActive: false,
+    // burst-charge: burst recharges after a fire
+    burstAvailable: state.upgrades.includes('burst-charge') ? true : false,
   }
 }
 
@@ -101,9 +103,10 @@ export function nextFloor(state: RunState): RunState {
     ...state,
     floor,
     rewindsLeft: 1 + (state.upgrades.includes('extra-rewind') ? 1 : 0),
-    burstAvailable: state.upgrades.includes('burst-charge') ? true : true,
+    burstAvailable: true,
     fired: false,
     burstActive: false,
+    crystals: state.crystals + (state.upgrades.includes('crystal-magnet') ? 1 : 0),
     combo: state.upgrades.includes('combo-anchor') ? state.combo : 0,
   }
 }

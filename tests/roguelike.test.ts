@@ -75,3 +75,26 @@ describe('recordFire and nextFloor', () => {
     expect(n.burstActive).toBe(false)
   })
 })
+
+describe('upgrade effects', () => {
+  it('crystal-magnet grants +1 crystal on nextFloor', () => {
+    let s = createRun(1, 1)
+    s = applyUpgrade(s, 'crystal-magnet')
+    const n = nextFloor(s)
+    expect(n.crystals).toBe(1)
+  })
+  it('burst-charge recharges burst after recordFire', () => {
+    let s = createRun(1, 1)
+    s = applyUpgrade(s, 'burst-charge')
+    s = { ...s, burstActive: true }
+    const r = recordFire(s, { score: 100, hits: 1, combo: 1, maxCombo: 1, resonanceHits: 0 }, 1)
+    expect(r.burstActive).toBe(false)
+    expect(r.burstAvailable).toBe(true)
+  })
+  it('non-burst-charge floors do not recharge burst', () => {
+    let s = createRun(1, 1)
+    s = { ...s, burstActive: true }
+    const r = recordFire(s, { score: 100, hits: 1, combo: 1, maxCombo: 1, resonanceHits: 0 }, 1)
+    expect(r.burstAvailable).toBe(false)
+  })
+})

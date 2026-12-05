@@ -1,7 +1,7 @@
 import { generateFloor, type GeneratedFloor } from './generator'
 import { traceBeam, stepBeam } from './beam'
 import { scoreBeam, type ScoreResult } from './scoring'
-import { createRun, applyUpgrade, type RunState } from './roguelike'
+import { createRun, applyUpgrade, recordFire, type RunState } from './roguelike'
 import type { Beam, Dir, Grid, BeamEvent } from './types'
 
 export interface GameState {
@@ -59,13 +59,14 @@ export function createGame(seed: number, floor = 1): GameHandle {
       if (!fired) aim = dir
     },
     fire(): ScoreResult {
-      const r = traceBeam(grid, currentBeams(), 500, { fastBeam: generated.rules.some(r => r.id === 'fast-beam'), rotating: generated.rules.some(r => r.id === 'rotating-prisms') })
+      const fastBeam = generated.rules.some(r => r.id === 'fast-beam') || run.upgrades.includes('fast-beam')
+      const r = traceBeam(grid, currentBeams(), 500, { fastBeam, rotating: generated.rules.some(r => r.id === 'rotating-prisms') })
       events = r.events
       steps = r.steps
       hitIds = [...new Set(r.events.filter(e => e.type === 'hit').map(e => (e as { targetId: string }).targetId))]
       score = scoreBeam(r.events, grid.targets, { colorLocked: generated.rules.some(r => r.id === 'color-locked-targets') })
       fired = true
-      run = { ...run, fired: true, crystals: run.crystals + score.hits, score: run.score + score.score }
+      run = recordFire(run, score, grid.targets.length)
       return score
     },
     step() {
