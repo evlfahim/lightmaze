@@ -51,3 +51,18 @@ html.lm-reduced-motion *, html.lm-reduced-motion *::before, html.lm-reduced-moti
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Upgrade draft */
+.lm-draft { background: #141830; border: 1px solid #2e3350; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.lm-draft-title { font-size: 13px; color: #9aa0c0; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+.lm-draft-options { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.lm-draft-option { background: #1a1e30; color: #e8eaf2; border: 1px solid #2e3350; border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-width: 140px; text-align: left; }
+.lm-draft-option:hover { background: #232842; border-color: #7c86ff; }
+.lm-draft-option strong { font-size: 14px; }
+.lm-draft-option span { font-size: 12px; color: #9aa0c0; }
+.lm-draft-skip { background: transparent; color: #9aa0c0; border: 1px dashed #2e3350; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+.lm-draft-skip:hover { color: #fff; border-color: #7c86ff; }
+html.lm-high-contrast .lm-draft { background: #000; border: 2px solid #fff; }
+html.lm-high-contrast .lm-draft-option { background: #000; color: #fff; border: 2px solid #fff; }
+html.lm-high-contrast .lm-draft-option span { color: #fff; }
+html.lm-high-contrast .lm-draft-skip { color: #fff; border-color: #fff; }

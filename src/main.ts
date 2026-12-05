@@ -1,6 +1,6 @@
 import './style.css'
 import { GameAdapter } from './ui/adapter'
-import { loadStats, saveStats, recordFloor, type RunStats } from './core'
+import { loadStats, saveStats, recordFloor, type RunStats, createRun, draftUpgrades, applyUpgrade, rewind as coreRewind, burst as coreBurst, recordFire, nextFloor as coreNextFloor, bossBonus, type RunState, type Upgrade } from './core'
 import { t, type Lang } from './ui/i18n'
 import { shapeForColor, paletteFor, readReducedMotion, readHighContrast, readReducedMotionPref, type Palette } from './ui/a11y'
 import type { Dir, Color } from './core'
@@ -29,12 +29,19 @@ app.innerHTML = `
     <span id="lm-status"></span>
     <span id="lm-score"></span>
     <span id="lm-stats"></span>
+    <span id="lm-run"></span>
+  </div>
+  <div class="lm-draft" id="lm-draft" hidden>
+    <div class="lm-draft-title" id="lm-draft-title"></div>
+    <div class="lm-draft-options" id="lm-draft-options"></div>
   </div>
   <div class="lm-canvas-wrap"><canvas id="lm-canvas" width="640" height="640" role="img" aria-label="LightMaze grid" tabindex="0"></canvas></div>
   <div class="lm-hint" id="lm-hint"></div>
   <div class="lm-buttons">
     <button id="lm-fire" type="button"></button>
     <button id="lm-reset" type="button"></button>
+    <button id="lm-rewind" type="button"></button>
+    <button id="lm-burst" type="button"></button>
     <button id="lm-next" type="button"></button>
   </div>
 </div>`
@@ -53,10 +60,16 @@ const els = {
   status: document.getElementById('lm-status')!,
   score: document.getElementById('lm-score')!,
   stats: document.getElementById('lm-stats')!,
+  run: document.getElementById('lm-run')!,
+  draft: document.getElementById('lm-draft') as HTMLDivElement,
+  draftTitle: document.getElementById('lm-draft-title')!,
+  draftOptions: document.getElementById('lm-draft-options')!,
   hint: document.getElementById('lm-hint')!,
   fire: document.getElementById('lm-fire') as HTMLButtonElement,
   reset: document.getElementById('lm-reset') as HTMLButtonElement,
   next: document.getElementById('lm-next') as HTMLButtonElement,
+  rewind: document.getElementById('lm-rewind') as HTMLButtonElement,
+  burst: document.getElementById('lm-burst') as HTMLButtonElement,
 }
 
 let lang: Lang = (localStorage.getItem('lm-lang') as Lang) || 'en'
@@ -69,6 +82,8 @@ let seed = (Date.now() % 100000) | 0
 let floorNum = 1
 let game = new GameAdapter(seed, floorNum)
 let stats: RunStats = loadStats(localStorage)
+let run: RunState = createRun(seed, floorNum)
+let draft: Upgrade[] | null = null
 
 // audio
 let audioCtx: AudioContext | null = null
@@ -226,19 +241,61 @@ function updateMeta() {
   els.lang.textContent = t(lang, 'lang')
   els.reset.textContent = lang === 'en' ? 'Reset' : '重置'
   els.next.textContent = t(lang, 'next')
-  els.next.disabled = !game.fired
+  els.next.disabled = !game.fired || draft !== null
   const sc = game.score
   els.score.textContent = sc ? `Score ${sc.score} · Combo ${sc.maxCombo}` : ''
   els.stats.textContent = `Best ${stats.bestFloor} · Crystals ${stats.totalCrystals} · MaxCombo ${stats.longestCombo}`
+  els.run.textContent = `${t(lang, 'runScore')} ${run.score} · ${t(lang, 'rewinds')} ${run.rewindsLeft}`
+  els.rewind.textContent = `${t(lang, 'rewind')} (${run.rewindsLeft})`
+  els.rewind.disabled = !game.fired || run.rewindsLeft <= 0
+  els.burst.textContent = `${t(lang, 'burst')}${run.burstActive ? ' ★' : ''}`
+  els.burst.disabled = run.burstActive || !run.burstAvailable
+  els.burst.setAttribute('aria-pressed', String(run.burstActive))
+  renderDraft()
+}
+
+function renderDraft() {
+  if (!draft) { els.draft.hidden = true; return }
+  els.draft.hidden = false
+  els.draftTitle.textContent = t(lang, 'upgrades')
+  els.draftOptions.innerHTML = ''
+  for (const u of draft) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'lm-draft-option'
+    btn.innerHTML = `<strong>${u.name}</strong><span>${u.description}</span>`
+    btn.addEventListener('click', () => chooseUpgrade(u.id))
+    els.draftOptions.appendChild(btn)
+  }
+  const skip = document.createElement('button')
+  skip.type = 'button'
+  skip.className = 'lm-draft-skip'
+  skip.textContent = t(lang, 'skip')
+  skip.addEventListener('click', () => chooseUpgrade(null))
+  els.draftOptions.appendChild(skip)
+}
+
+function chooseUpgrade(id: string | null) {
+  if (id) run = applyUpgrade(run, id)
+  draft = null
+  updateMeta(); render()
 }
 
 function fire() {
   if (paused) return
   game.fire()
   beep(game.hitIds.length === game.grid.targets.length ? 880 : 440)
+  if (game.score) {
+    run = recordFire(run, game.score, game.grid.targets.length)
+    const bonus = bossBonus(floorNum)
+    if (bonus > 0 && game.hitIds.length === game.grid.targets.length) {
+      run = { ...run, score: run.score + bonus }
+    }
+  }
   if (game.hitIds.length === game.grid.targets.length && game.grid.targets.length > 0) {
     stats = recordFloor(stats, floorNum, game.hitIds.length, game.score?.maxCombo ?? 0)
     saveStats(localStorage, stats)
+    draft = draftUpgrades(seed, floorNum, run.upgrades)
   }
   updateMeta(); render()
 }
@@ -247,10 +304,28 @@ function reset() {
   game.reset(); updateMeta(); render()
 }
 
+function doRewind() {
+  if (!game.fired) return
+  const r = coreRewind(run)
+  if (!r.used) return
+  run = r.state
+  game.reset()
+  updateMeta(); render()
+}
+
+function doBurst() {
+  const r = coreBurst(run)
+  if (!r.used) return
+  run = r.state
+  updateMeta(); render()
+}
+
 function nextFloor() {
-  floorNum++
+  run = coreNextFloor(run)
+  floorNum = run.floor
   seed = (seed * 9301 + 49297) % 233280
   game = new GameAdapter(seed, floorNum)
+  draft = null
   updateMeta(); render()
 }
 
@@ -279,6 +354,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight' || e.key === 'd') { game.setAim('right'); render() }
   else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); game.fired ? reset() : fire() }
   else if (e.key === 'r') reset()
+  else if (e.key === 'u') doRewind()
+  else if (e.key === 'b') doBurst()
   else if (e.key === 'p') togglePause()
   else if (e.key === 'm') toggleMute()
   else if (e.key === 'l') toggleLang()
@@ -304,7 +381,9 @@ function toggleMotion() {
 
 els.fire.addEventListener('click', () => game.fired ? reset() : fire())
 els.reset.addEventListener('click', reset)
-els.next.addEventListener('click', () => { if (game.fired) nextFloor() })
+els.next.addEventListener('click', () => { if (game.fired && !draft) nextFloor() })
+els.rewind.addEventListener('click', doRewind)
+els.burst.addEventListener('click', doBurst)
 els.pause.addEventListener('click', togglePause)
 els.mute.addEventListener('click', toggleMute)
 els.contrast.addEventListener('click', toggleContrast)
