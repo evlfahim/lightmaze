@@ -2,6 +2,7 @@ import './style.css'
 import { GameAdapter } from './ui/adapter'
 import { loadStats, saveStats, recordFloor, type RunStats } from './core'
 import { t, type Lang } from './ui/i18n'
+import { shapeForColor, paletteFor, readReducedMotion, readHighContrast, readReducedMotionPref, type Palette } from './ui/a11y'
 import type { Dir, Color } from './core'
 
 const COLOR_HEX: Record<Color, string> = {
@@ -15,23 +16,26 @@ app.innerHTML = `
   <header class="lm-header">
     <h1 id="lm-title"></h1>
     <div class="lm-controls">
-      <button id="lm-pause" type="button"></button>
-      <button id="lm-mute" type="button"></button>
+      <button id="lm-pause" type="button" aria-pressed="false"></button>
+      <button id="lm-mute" type="button" aria-pressed="false"></button>
+      <button id="lm-contrast" type="button" aria-pressed="false"></button>
+      <button id="lm-motion" type="button" aria-pressed="false"></button>
       <button id="lm-lang" type="button"></button>
     </div>
   </header>
-  <div class="lm-meta">
+  <div class="lm-meta" role="status" aria-live="polite">
     <span id="lm-floor"></span>
     <span id="lm-targets"></span>
     <span id="lm-status"></span>
     <span id="lm-score"></span>
     <span id="lm-stats"></span>
   </div>
-  <div class="lm-canvas-wrap"><canvas id="lm-canvas" width="640" height="640" role="img" aria-label="LightMaze grid"></canvas></div>
+  <div class="lm-canvas-wrap"><canvas id="lm-canvas" width="640" height="640" role="img" aria-label="LightMaze grid" tabindex="0"></canvas></div>
   <div class="lm-hint" id="lm-hint"></div>
   <div class="lm-buttons">
     <button id="lm-fire" type="button"></button>
     <button id="lm-reset" type="button"></button>
+    <button id="lm-next" type="button"></button>
   </div>
 </div>`
 
@@ -41,6 +45,8 @@ const els = {
   title: document.getElementById('lm-title')!,
   pause: document.getElementById('lm-pause') as HTMLButtonElement,
   mute: document.getElementById('lm-mute') as HTMLButtonElement,
+  contrast: document.getElementById('lm-contrast') as HTMLButtonElement,
+  motion: document.getElementById('lm-motion') as HTMLButtonElement,
   lang: document.getElementById('lm-lang') as HTMLButtonElement,
   floor: document.getElementById('lm-floor')!,
   targets: document.getElementById('lm-targets')!,
@@ -50,11 +56,15 @@ const els = {
   hint: document.getElementById('lm-hint')!,
   fire: document.getElementById('lm-fire') as HTMLButtonElement,
   reset: document.getElementById('lm-reset') as HTMLButtonElement,
+  next: document.getElementById('lm-next') as HTMLButtonElement,
 }
 
 let lang: Lang = (localStorage.getItem('lm-lang') as Lang) || 'en'
 let muted = localStorage.getItem('lm-muted') === '1'
 let paused = false
+let highContrast = readHighContrast(localStorage)
+const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+let reducedMotion = readReducedMotionPref(localStorage) ?? readReducedMotion(motionQuery)
 let seed = (Date.now() % 100000) | 0
 let floorNum = 1
 let game = new GameAdapter(seed, floorNum)
@@ -75,39 +85,66 @@ function beep(freq: number, dur = 0.08) {
   } catch { /* ignore */ }
 }
 
+function palette(): Palette { return paletteFor(highContrast) }
+
+function isHiddenTargets(): boolean {
+  return game.floor.rules.some(r => r.id === 'hidden-targets')
+}
+
+function drawShape(cx: number, cy: number, r: number, shape: string) {
+  ctx.beginPath()
+  if (shape === 'circle') { ctx.arc(cx, cy, r, 0, Math.PI * 2) }
+  else if (shape === 'triangle') { ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy + r * 0.8); ctx.lineTo(cx - r, cy + r * 0.8); ctx.closePath() }
+  else if (shape === 'square') { ctx.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7) }
+  else if (shape === 'hexagon') { for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i - Math.PI / 6; const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r; i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py) } ctx.closePath() }
+  else if (shape === 'star') { for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i - Math.PI / 2; const rr = i % 2 === 0 ? r : r * 0.45; const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr; i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py) } ctx.closePath() }
+  else if (shape === 'cross') { const w = r * 0.45; ctx.moveTo(cx - w, cy - r); ctx.lineTo(cx + w, cy - r); ctx.lineTo(cx + w, cy - w); ctx.lineTo(cx + r, cy - w); ctx.lineTo(cx + r, cy + w); ctx.lineTo(cx + w, cy + w); ctx.lineTo(cx + w, cy + r); ctx.lineTo(cx - w, cy + r); ctx.lineTo(cx - w, cy + w); ctx.lineTo(cx - r, cy + w); ctx.lineTo(cx - r, cy - w); ctx.lineTo(cx - w, cy - w); ctx.closePath() }
+  else { ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath() }
+}
+
 function render() {
   const g = game.grid
+  const pal = palette()
   const W = canvas.width, H = canvas.height
   const cell = Math.min(W / g.width, H / g.height)
   const ox = (W - cell * g.width) / 2, oy = (H - cell * g.height) / 2
   ctx.clearRect(0, 0, W, H)
-  ctx.fillStyle = '#0d0f1a'; ctx.fillRect(0, 0, W, H)
+  ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H)
 
   // grid
-  ctx.strokeStyle = '#1e2233'; ctx.lineWidth = 1
+  ctx.strokeStyle = pal.grid; ctx.lineWidth = 1
   for (let x = 0; x <= g.width; x++) { ctx.beginPath(); ctx.moveTo(ox + x * cell, oy); ctx.lineTo(ox + x * cell, oy + g.height * cell); ctx.stroke() }
   for (let y = 0; y <= g.height; y++) { ctx.beginPath(); ctx.moveTo(ox, oy + y * cell); ctx.lineTo(ox + g.width * cell, oy + y * cell); ctx.stroke() }
 
   // walls
-  ctx.fillStyle = '#3a3f5c'
+  ctx.fillStyle = pal.wall
   for (const w of g.walls) {
     const [wx, wy] = w.split(',').map(Number)
     ctx.fillRect(ox + wx * cell + 2, oy + wy * cell + 2, cell - 4, cell - 4)
   }
 
   // targets (colorblind-safe: shape + icon)
+  const hidden = isHiddenTargets()
   for (const tg of g.targets) {
     const cx = ox + (tg.x + 0.5) * cell, cy = oy + (tg.y + 0.5) * cell
     const hit = game.hitIds.includes(tg.id)
+    const isHidden = hidden && !hit
     ctx.save()
-    ctx.translate(cx, cy)
-    ctx.fillStyle = hit ? COLOR_HEX[tg.color] : '#2a2f45'
-    ctx.strokeStyle = hit ? '#fff' : '#5a6080'
-    ctx.lineWidth = 2
-    ctx.beginPath(); ctx.moveTo(0, -cell * 0.32); ctx.lineTo(cell * 0.32, 0); ctx.lineTo(0, cell * 0.32); ctx.lineTo(-cell * 0.32, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
-    ctx.fillStyle = hit ? '#0d0f1a' : '#8a90b0'
-    ctx.font = `bold ${cell * 0.32}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('◆', 0, 1)
+    const shape = shapeForColor(tg.color)
+    if (isHidden) {
+      ctx.strokeStyle = pal.targetStroke; ctx.lineWidth = 2; ctx.setLineDash([4, 4])
+      drawShape(cx, cy, cell * 0.3, shape); ctx.stroke(); ctx.setLineDash([])
+      ctx.fillStyle = pal.text; ctx.font = `${cell * 0.3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText('?', cx, cy)
+    } else {
+      ctx.fillStyle = hit ? COLOR_HEX[tg.color] : pal.targetFill
+      ctx.strokeStyle = hit ? '#fff' : pal.targetStroke
+      ctx.lineWidth = 2
+      drawShape(cx, cy, cell * 0.32, shape); ctx.fill(); ctx.stroke()
+      ctx.fillStyle = hit ? '#0d0f1a' : pal.text
+      ctx.font = `bold ${cell * 0.3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText('◆', cx, cy + 1)
+    }
     ctx.restore()
   }
 
@@ -115,9 +152,9 @@ function render() {
   for (const p of g.prisms) {
     const cx = ox + (p.x + 0.5) * cell, cy = oy + (p.y + 0.5) * cell
     ctx.save(); ctx.translate(cx, cy)
-    ctx.fillStyle = '#1a1e30'; ctx.strokeStyle = '#7c86ff'; ctx.lineWidth = 2
+    ctx.fillStyle = pal.prismFill; ctx.strokeStyle = pal.prismStroke; ctx.lineWidth = 2
     ctx.beginPath(); ctx.moveTo(0, -cell * 0.3); ctx.lineTo(cell * 0.3, cell * 0.25); ctx.lineTo(-cell * 0.3, cell * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke()
-    ctx.fillStyle = '#aab2ff'; ctx.font = `${cell * 0.28}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillStyle = pal.prismIcon; ctx.font = `${cell * 0.28}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     const icon = p.kind.startsWith('bend') ? (p.kind === 'bend-left' ? '↰' : '↱') : p.kind === 'split' ? '⋔' : p.kind === 'merge' ? '⊕' : p.kind === 'color-mix' ? '◐' : p.kind.startsWith('mirror') ? '⟋' : '⟳'
     ctx.fillText(icon, 0, 2)
     ctx.restore()
@@ -126,16 +163,16 @@ function render() {
   // source
   const s = g.source
   const sx = ox + (s.x + 0.5) * cell, sy = oy + (s.y + 0.5) * cell
-  ctx.fillStyle = '#ffe14d'
+  ctx.fillStyle = pal.source
   ctx.beginPath(); ctx.arc(sx, sy, cell * 0.22, 0, Math.PI * 2); ctx.fill()
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke()
 
   // aim arrow
   if (!game.fired) {
     const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[game.aim]
-    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 3
+    ctx.strokeStyle = pal.aim; ctx.lineWidth = 3
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + d[0] * cell * 0.7, sy + d[1] * cell * 0.7); ctx.stroke()
-    ctx.fillStyle = '#ffe14d'
+    ctx.fillStyle = pal.aim
     ctx.beginPath(); ctx.arc(sx + d[0] * cell * 0.7, sy + d[1] * cell * 0.7, 4, 0, Math.PI * 2); ctx.fill()
   }
 
@@ -143,18 +180,18 @@ function render() {
   if (game.fired) {
     const path = game.beamPath()
     const n = path.length
-    for (let i = 0; i < n; i++) {
+    const step = reducedMotion ? 1 : 1
+    for (let i = 0; i < n; i += step) {
       const c = path[i]
       const cx = ox + (c.x + 0.5) * cell, cy = oy + (c.y + 0.5) * cell
-      const alpha = 0.25 + 0.75 * (i / Math.max(1, n - 1))
+      const alpha = reducedMotion ? 0.9 : 0.25 + 0.75 * (i / Math.max(1, n - 1))
       ctx.fillStyle = hexA(COLOR_HEX[c.color as Color] || '#fff', alpha)
       ctx.beginPath(); ctx.arc(cx, cy, cell * 0.18, 0, Math.PI * 2); ctx.fill()
     }
-    // connect
     ctx.lineWidth = 3; ctx.lineCap = 'round'
     for (let i = 0; i < n - 1; i++) {
       const a = path[i], b = path[i + 1]
-      ctx.strokeStyle = hexA(COLOR_HEX[a.color as Color] || '#fff', 0.35 + 0.65 * (i / Math.max(1, n - 1)))
+      ctx.strokeStyle = hexA(COLOR_HEX[a.color as Color] || '#fff', reducedMotion ? 0.9 : 0.35 + 0.65 * (i / Math.max(1, n - 1)))
       ctx.beginPath()
       ctx.moveTo(ox + (a.x + 0.5) * cell, oy + (a.y + 0.5) * cell)
       ctx.lineTo(ox + (b.x + 0.5) * cell, oy + (b.y + 0.5) * cell)
@@ -170,15 +207,26 @@ function hexA(hex: string, a: number): string {
 
 function updateMeta() {
   els.title.textContent = t(lang, 'title')
-  els.floor.textContent = `${t(lang, 'floor')} ${floorNum}`
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+  const boss = floorNum % 3 === 0
+  els.floor.textContent = `${t(lang, 'floor')} ${floorNum}${boss ? ' ★' : ''}`
   els.targets.textContent = `${t(lang, 'targets')}: ${game.hitIds.length}/${game.grid.targets.length}`
-  els.status.textContent = paused ? t(lang, 'paused') : game.fired ? (game.hitIds.length === game.grid.targets.length ? t(lang, 'hit') : t(lang, 'blocked')) : t(lang, 'status')
+  const hidden = isHiddenTargets()
+  els.status.textContent = paused ? t(lang, 'paused') : game.fired ? (game.hitIds.length === game.grid.targets.length ? t(lang, 'hit') : t(lang, 'blocked')) : (hidden ? t(lang, 'targetsHidden') : t(lang, 'status'))
   els.hint.textContent = t(lang, 'hint')
   els.fire.textContent = t(lang, 'fire')
   els.pause.textContent = paused ? t(lang, 'resume') : t(lang, 'pause')
+  els.pause.setAttribute('aria-pressed', String(paused))
   els.mute.textContent = muted ? t(lang, 'unmute') : t(lang, 'mute')
+  els.mute.setAttribute('aria-pressed', String(muted))
+  els.contrast.textContent = t(lang, 'contrast')
+  els.contrast.setAttribute('aria-pressed', String(highContrast))
+  els.motion.textContent = t(lang, 'motion')
+  els.motion.setAttribute('aria-pressed', String(reducedMotion))
   els.lang.textContent = t(lang, 'lang')
   els.reset.textContent = lang === 'en' ? 'Reset' : '重置'
+  els.next.textContent = t(lang, 'next')
+  els.next.disabled = !game.fired
   const sc = game.score
   els.score.textContent = sc ? `Score ${sc.score} · Combo ${sc.maxCombo}` : ''
   els.stats.textContent = `Best ${stats.bestFloor} · Crystals ${stats.totalCrystals} · MaxCombo ${stats.longestCombo}`
@@ -234,21 +282,36 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'p') togglePause()
   else if (e.key === 'm') toggleMute()
   else if (e.key === 'l') toggleLang()
+  else if (e.key === 'c') toggleContrast()
   else if (e.key === 'n' && game.fired) nextFloor()
 })
 
 function togglePause() { paused = !paused; updateMeta(); render() }
 function toggleMute() { muted = !muted; localStorage.setItem('lm-muted', muted ? '1' : '0'); updateMeta() }
 function toggleLang() { lang = lang === 'en' ? 'zh' : 'en'; localStorage.setItem('lm-lang', lang); updateMeta(); render() }
+function toggleContrast() {
+  highContrast = !highContrast
+  localStorage.setItem('lm-contrast', highContrast ? '1' : '0')
+  document.documentElement.classList.toggle('lm-high-contrast', highContrast)
+  updateMeta(); render()
+}
+function toggleMotion() {
+  reducedMotion = !reducedMotion
+  localStorage.setItem('lm-motion', reducedMotion ? '1' : '0')
+  document.documentElement.classList.toggle('lm-reduced-motion', reducedMotion)
+  updateMeta(); render()
+}
 
 els.fire.addEventListener('click', () => game.fired ? reset() : fire())
 els.reset.addEventListener('click', reset)
+els.next.addEventListener('click', () => { if (game.fired) nextFloor() })
 els.pause.addEventListener('click', togglePause)
 els.mute.addEventListener('click', toggleMute)
+els.contrast.addEventListener('click', toggleContrast)
+els.motion.addEventListener('click', toggleMotion)
 els.lang.addEventListener('click', toggleLang)
 
-// auto-advance when all targets hit
-const origFire = fire
-void origFire
+document.documentElement.classList.toggle('lm-high-contrast', highContrast)
+document.documentElement.classList.toggle('lm-reduced-motion', reducedMotion)
 
 updateMeta(); render()

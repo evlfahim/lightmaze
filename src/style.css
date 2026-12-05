@@ -18,3 +18,36 @@ body { margin: 0; background: #0a0c14; color: #e8eaf2; font-family: system-ui, '
 .lm-buttons button { font-size: 16px; padding: 10px 22px; }
 @media (max-width: 480px) { .lm-header h1 { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* High-contrast mode */
+html.lm-high-contrast { color-scheme: dark; }
+html.lm-high-contrast body { background: #000; color: #fff; }
+html.lm-high-contrast .lm-shell { border: 2px solid #fff; }
+html.lm-high-contrast .lm-header h1 { color: #ffff00; }
+html.lm-high-contrast .lm-controls button, html.lm-high-contrast .lm-buttons button { background: #000; color: #fff; border: 2px solid #fff; }
+html.lm-high-contrast .lm-controls button:hover, html.lm-high-contrast .lm-buttons button:hover { background: #222; }
+html.lm-high-contrast .lm-controls button:focus-visible, html.lm-high-contrast .lm-buttons button:focus-visible { outline: 3px solid #ffff00; outline-offset: 2px; }
+html.lm-high-contrast .lm-meta { color: #fff; }
+html.lm-high-contrast #lm-status { color: #ffff00; }
+html.lm-high-contrast .lm-canvas-wrap { background: #000; border: 2px solid #fff; }
+html.lm-high-contrast .lm-hint { color: #fff; }
+
+/* Reduced motion */
+html.lm-reduced-motion *, html.lm-reduced-motion *::before, html.lm-reduced-motion *::after {
+  transition: none !important; animation: none !important; scroll-behavior: auto !important;
+}
+
+/* Mobile layout */
+@media (max-width: 480px) {
+  #app { padding: 8px; }
+  .lm-shell { gap: 8px; }
+  .lm-header h1 { font-size: 20px; }
+  .lm-controls button, .lm-buttons button { padding: 10px 12px; font-size: 15px; min-height: 44px; }
+  .lm-meta { font-size: 12px; gap: 8px; }
+  .lm-buttons { flex-wrap: wrap; }
+  .lm-buttons button { flex: 1 1 auto; min-width: 90px; }
+  .lm-hint { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
