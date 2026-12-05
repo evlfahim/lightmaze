@@ -63,3 +63,39 @@ describe('color-locked-targets rule', () => {
     expect(r.resonanceHits).toBe(0)
   })
 })
+
+describe('color-locked-targets wiring (adapter/plugin)', () => {
+  it('GameAdapter passes colorLocked to scoring when rule present', async () => {
+    const { GameAdapter } = await import('../src/ui/adapter')
+    // find a seed/floor with the rule
+    let found = false
+    for (let seed = 1; seed < 200 && !found; seed++) {
+      const g = new GameAdapter(seed, 3)
+      if (g.floor.rules.some(r => r.id === 'color-locked-targets')) {
+        g.fire()
+        // score should only count matching-color hits; verify via direct scoreBeam
+        const { scoreBeam } = await import('../src/core')
+        const direct = scoreBeam(g.events, g.grid.targets, { colorLocked: true })
+        expect(g.score!.hits).toBe(direct.hits)
+        found = true
+      }
+    }
+    expect(found).toBe(true)
+  })
+
+  it('plugin createGame passes colorLocked to scoring', async () => {
+    const { createGame } = await import('../src/core')
+    const { scoreBeam } = await import('../src/core')
+    let found = false
+    for (let seed = 1; seed < 200 && !found; seed++) {
+      const game = createGame(seed, 3)
+      if (game.getState().rules.some(r => r.id === 'color-locked-targets')) {
+        const r = game.fire()
+        const direct = scoreBeam(game.getState().events, game.getState().grid.targets, { colorLocked: true })
+        expect(r.hits).toBe(direct.hits)
+        found = true
+      }
+    }
+    expect(found).toBe(true)
+  })
+})

@@ -38,7 +38,7 @@ Keep src/core pure (types, beam simulation, seeded generator, rules, scoring) an
 - [x] 9. Add plugin entry point src/core/index.ts and a minimal embed example (plain HTML page importing the core); test the embed builds
 - [x] 10. Add README with install/run/test/build, controls, plugin usage, and screenshots placeholder; final check npm test && npm run build
 - [x] 11. Wire fast-beam and rotating-prisms floor rules into the beam simulation: fast-beam increases beam speed/length, rotating-prisms rotate prisms over time or per fire; add vitest cases and run npm test
-- [ ] 12. Wire color-locked-targets floor rule into scoring: targets only count when beam color matches the target color; add vitest cases and run npm test
+- [x] 12. Wire color-locked-targets floor rule into scoring: targets only count when beam color matches the target color; add vitest cases and run npm test
 - [ ] 13. Extend the seeded generator to emit split/merge/color-mix/mirror/rotate prisms and colored targets (with solvability checker updated); run npm test and npm run solve -- --count 50
 - [ ] 14. Connect roguelike features to the UI: rewind/burst buttons, upgrade draft between floors, boss bonus, recordFire, and reset per-floor abilities on nextFloor
 - [ ] 15. Make plugin createGame.fire() use recordFire/run logic and give applyUpgrade a real effect on the game

@@ -23,11 +23,11 @@ export class GameAdapter {
   fire() {
     const g = this.grid
     const beams: Beam[] = [{ x: g.source.x, y: g.source.y, dir: this.aim, color: 'white', id: 1 }]
-    const r = traceBeam(g, beams, 500)
+    const r = traceBeam(g, beams, 500, { fastBeam: this.floor.rules.some(r => r.id === 'fast-beam'), rotating: this.floor.rules.some(r => r.id === 'rotating-prisms') })
     this.events = r.events
     this.steps = r.steps
     this.hitIds = [...new Set(r.events.filter(e => e.type === 'hit').map(e => (e as { targetId: string }).targetId))]
-    this.score = scoreBeam(r.events, g.targets)
+    this.score = scoreBeam(r.events, g.targets, { colorLocked: this.floor.rules.some(r => r.id === 'color-locked-targets') })
     this.fired = true
   }
 

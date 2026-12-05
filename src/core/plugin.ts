@@ -59,11 +59,11 @@ export function createGame(seed: number, floor = 1): GameHandle {
       if (!fired) aim = dir
     },
     fire(): ScoreResult {
-      const r = traceBeam(grid, currentBeams(), 500)
+      const r = traceBeam(grid, currentBeams(), 500, { fastBeam: generated.rules.some(r => r.id === 'fast-beam'), rotating: generated.rules.some(r => r.id === 'rotating-prisms') })
       events = r.events
       steps = r.steps
       hitIds = [...new Set(r.events.filter(e => e.type === 'hit').map(e => (e as { targetId: string }).targetId))]
-      score = scoreBeam(r.events, grid.targets)
+      score = scoreBeam(r.events, grid.targets, { colorLocked: generated.rules.some(r => r.id === 'color-locked-targets') })
       fired = true
       run = { ...run, fired: true, crystals: run.crystals + score.hits, score: run.score + score.score }
       return score
