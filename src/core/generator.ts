@@ -1,6 +1,6 @@
 import type { Color, Dir, Grid, Prism, PrismKind, Target, FloorRule } from './types'
 import { mulberry32, range } from './random'
-import { traceBeam, reflectDir } from './beam'
+import { traceBeam, reflectDir, rotateDir } from './beam'
 
 export interface GeneratedFloor {
   grid: Grid
@@ -123,6 +123,46 @@ function generateOnce(seed: number, floorNum: number): GeneratedFloor {
     }
   }
 
+  // guarantee coverage of every prism kind: add one of each missing kind.
+  // rotate/mirror are only safe on turn cells (they change beam direction);
+  // split/merge/color-mix are safe on straight cells.
+  const occupied = new Set(prisms.map(p => `${p.x},${p.y}`))
+  const hasKind = (k: PrismKind) => prisms.some(p => p.kind === k)
+  const turnCells: { x: number; y: number; cur: Dir; next: Dir }[] = []
+  for (let i = 0; i < path.length - 1; i++) {
+    if (path[i].dir === path[i + 1].dir) continue
+    turnCells.push({ x: path[i].x, y: path[i].y, cur: path[i].dir, next: path[i + 1].dir })
+  }
+  const straightCells = path.slice(1, -1).filter((p, i) => p.dir === path[i + 1].dir && !occupied.has(`${p.x},${p.y}`))
+  const addStraight = (kind: PrismKind, color?: Color) => {
+    const cell = straightCells.find(c => !occupied.has(`${c.x},${c.y}`))
+    if (!cell) return
+    prisms.push({ x: cell.x, y: cell.y, kind, ...(color ? { color } : {}) })
+    occupied.add(`${cell.x},${cell.y}`)
+  }
+  if (!hasKind('split')) addStraight('split')
+  if (!hasKind('merge')) addStraight('merge')
+  if (!hasKind('color-mix')) addStraight('color-mix', MIX_COLORS[Math.floor(rng() * MIX_COLORS.length)])
+  if (!hasKind('rotate')) {
+    const turn = turnCells.find(t => !occupied.has(`${t.x},${t.y}`) && rotateDir(t.cur, 1) === t.next)
+    if (turn) {
+      prisms.push({ x: turn.x, y: turn.y, kind: 'rotate' })
+      occupied.add(`${turn.x},${turn.y}`)
+    }
+  }
+  if (!hasKind('mirror-slash') && !hasKind('mirror-backslash')) {
+    const turn = turnCells.find(t => !occupied.has(`${t.x},${t.y}`))
+    if (turn) {
+      const slash = reflectDir(turn.cur, 'mirror-slash')
+      const backslash = reflectDir(turn.cur, 'mirror-backslash')
+      const kind = slash === turn.next ? 'mirror-slash' : (backslash === turn.next ? 'mirror-backslash' : null)
+      if (kind) {
+        prisms.push({ x: turn.x, y: turn.y, kind })
+        occupied.add(`${turn.x},${turn.y}`)
+      }
+    }
+  }
+
   // targets along path (2-3), not on first cell
   const targetCount = Math.min(range(rng, 2, 3), Math.max(1, path.length - 2))
   const targetCells = new Set<number>()
@@ -133,7 +173,9 @@ function generateOnce(seed: number, floorNum: number): GeneratedFloor {
   }
   const targetIdx = [...targetCells].sort((a, b) => a - b)
   const targets: Target[] = targetIdx.map((idx, i) => ({
-    x: path[idx].x, y: path[idx].y, color: 'white' as Color, id: `t${i}`,
+    x: path[idx].x, y: path[idx].y,
+    color: 'white' as Color,
+    id: `t${i}`,
   }))
 
   // walls: sparse, not on path
@@ -156,9 +198,13 @@ function generateOnce(seed: number, floorNum: number): GeneratedFloor {
     if (e.type === 'hit' && !hitColor.has(e.targetId)) hitColor.set(e.targetId, e.color)
   }
   for (const t of targets) {
-    const c = hitColor.get(t.id)
-    if (c) t.color = c
-    else if (hasColorLocked) t.color = 'white'
+    if (hasColorLocked) {
+      // locked target: random color; solvability checker requires a matching-color hit
+      t.color = MIX_COLORS[Math.floor(rng() * MIX_COLORS.length)]
+    } else {
+      const c = hitColor.get(t.id)
+      if (c) t.color = c
+    }
   }
 
   return { grid, rules, seed, floor: floorNum }

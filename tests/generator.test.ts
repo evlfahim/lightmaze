@@ -30,3 +30,32 @@ describe('generateFloor', () => {
     expect(unsolvable).toBe(0)
   })
 })
+
+describe('generator prism/target coverage', () => {
+  it('emits split/merge/color-mix/rotate/mirror prisms and colored targets', () => {
+    const kinds = new Set<string>()
+    const colors = new Set<string>()
+    for (let seed = 1; seed <= 30; seed++) {
+      const f = generateFloor(seed, 3)
+      for (const p of f.grid.prisms) kinds.add(p.kind)
+      for (const t of f.grid.targets) colors.add(t.color)
+    }
+    expect(kinds.has('split')).toBe(true)
+    expect(kinds.has('merge')).toBe(true)
+    expect(kinds.has('color-mix')).toBe(true)
+    expect(kinds.has('rotate')).toBe(true)
+    expect(kinds.has('mirror-slash') || kinds.has('mirror-backslash')).toBe(true)
+    expect(colors.size).toBeGreaterThan(1)
+  })
+  it('color-locked floors have non-white targets', () => {
+    let checked = 0
+    for (let seed = 1; seed < 300 && checked < 5; seed++) {
+      const f = generateFloor(seed, 3)
+      if (f.rules.some(r => r.id === 'color-locked-targets')) {
+        for (const t of f.grid.targets) expect(t.color).not.toBe('white')
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
+  })
+})
