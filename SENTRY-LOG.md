@@ -16,3 +16,4 @@
 - 2026-12-05 10:33 Step 11 attempt 2 not finished: the model stopped using the tools
 - 2026-12-05 10:33 Claude Code couldn't help with step 11: Failed to authenticate: OAuth session expired and could not be refreshed
 - 2026-12-05 10:51 Step 11 attempt 3 not finished: the model stopped using the tools
+- 2026-12-05 10:51 Step 11 was too big; split into: Wire fast-beam and rotating-prisms floor rules into the beam simulation: fast-beam increases beam speed/length, rotating-prisms rotate prisms over time or per fire; add vitest cases and run npm test | Wire color-locked-targets floor rule into scoring: targets only count when beam color matches the target color; add vitest cases and run npm test | Extend the seeded generator to emit split/merge/color-mix/mirror/rotate prisms and colored targets (with solvability checker updated); run npm test and npm run solve -- --count 50
