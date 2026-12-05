@@ -1,0 +1,1 @@
+- 2026-12-05 09:40 Step 1 done: Scaffolded lightmaze via npm create vite (vanilla-ts) into repo root, restored .gitignore from HEAD, installed vitest, set package name/scripts (dev/build/preview/test/test:watch), verified npm test (1 passing smoke test) and npm run build succeed.
