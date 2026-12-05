@@ -27,7 +27,7 @@ TypeScript + Vite + Vitest, plain HTML/CSS/Canvas UI, no paid services; core log
 Keep src/core pure (types, beam simulation, seeded generator, rules, scoring) and expose it via src/core/index.ts as a small API (createGame, step, aim, fire, applyUpgrade, getState). UI and tests import only the core; a plugin wrapper can embed the same core in another app or editor without the Canvas UI.
 
 ## Steps
-- [ ] 1. npm create vite@latest lightmaze -- --template vanilla-ts; cd lightmaze; npm install -D typescript vitest; add npm scripts dev/build/test
+- [x] 1. npm create vite@latest lightmaze -- --template vanilla-ts; cd lightmaze; npm install -D typescript vitest; add npm scripts dev/build/test
 - [ ] 2. Add src/core with types (Grid, Beam, Prism, Target, FloorRule, Upgrade) and a pure beam-step function; write vitest cases for straight, bend, split, merge, and color-mix beams
 - [ ] 3. Implement seeded floor generator (mulberry32) with floor rules and a solvability checker; test that 200 generated floors are solvable
 - [ ] 4. Build Canvas UI: aim/fire, beam rendering with fading trails, prism/target sprites, pause/mute, EN/中文 toggle; wire it to the core via a thin adapter
