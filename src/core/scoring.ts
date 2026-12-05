@@ -14,9 +14,20 @@ export interface ScoreResult {
  * - Color resonance: beam color matches target color => doubled (200).
  * - Combo: consecutive hits of the same color increment combo; each combo step adds 50 * combo.
  */
-export function scoreBeam(events: BeamEvent[], targets: Target[]): ScoreResult {
+export interface ScoreOptions {
+  /** color-locked-targets rule: only count hits whose color matches the target color */
+  colorLocked?: boolean
+}
+
+export function scoreBeam(events: BeamEvent[], targets: Target[], opts: ScoreOptions = {}): ScoreResult {
   const targetById = new Map(targets.map(t => [t.id, t]))
-  const hits = events.filter(e => e.type === 'hit') as Extract<BeamEvent, { type: 'hit' }>[]
+  let hits = events.filter(e => e.type === 'hit') as Extract<BeamEvent, { type: 'hit' }>[]
+  if (opts.colorLocked) {
+    hits = hits.filter(h => {
+      const t = targetById.get(h.targetId)
+      return t ? t.color === h.color : false
+    })
+  }
   let score = 0
   let combo = 0
   let maxCombo = 0

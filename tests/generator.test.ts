@@ -22,7 +22,7 @@ describe('generateFloor', () => {
     let unsolvable = 0
     for (let i = 0; i < 200; i++) {
       const f = generateFloor(1000 + i, 1 + (i % 5))
-      if (!isSolvable(f.grid)) {
+      if (!isSolvable(f.grid, f.rules)) {
         unsolvable++
         console.log('unsolvable floor', i, 'seed', 1000 + i, 'floor', 1 + (i % 5), JSON.stringify(f.grid))
       }

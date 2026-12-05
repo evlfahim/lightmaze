@@ -23,9 +23,7 @@ export function mixColors(a: Color, b: Color): Color {
   return 'white'
 }
 
-function reflect(dir: Dir, kind: 'mirror-slash' | 'mirror-backslash'): Dir {
-  // slash mirror "/": up<->right, down<->left
-  // backslash "\": up<->left, down<->right
+export function reflectDir(dir: Dir, kind: 'mirror-slash' | 'mirror-backslash'): Dir {
   if (kind === 'mirror-slash') {
     if (dir === 'up') return 'right'
     if (dir === 'right') return 'up'
@@ -43,6 +41,15 @@ export interface StepResult {
   events: BeamEvent[]
 }
 
+export interface StepOptions {
+  /** fast-beam rule: beam advances 2 cells per step */
+  fastBeam?: boolean
+  /** rotating-prisms rule: rotate prisms spin the beam by (step % 4) turns */
+  rotating?: boolean
+  /** current step index (used by rotating prisms) */
+  step?: number
+}
+
 function prismAt(grid: Grid, x: number, y: number): Prism | undefined {
   return grid.prisms.find(p => p.x === x && p.y === y)
 }
@@ -55,24 +62,18 @@ function isWall(grid: Grid, x: number, y: number): boolean {
   return grid.walls.includes(`${x},${y}`)
 }
 
-/** Advance all beams one cell. Pure: no mutation of inputs. */
-export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
-  const events: BeamEvent[] = []
+function advanceOnce(grid: Grid, beams: Beam[], events: BeamEvent[], opts: StepOptions): Beam[] {
   const next: Beam[] = []
-
-  // group beams by destination cell for merge handling
   const destinations = beams.map(b => {
     const d = DIRS[b.dir]
     return { beam: b, nx: b.x + d.dx, ny: b.y + d.dy }
   })
-
   const groups = new Map<string, typeof destinations>()
   for (const d of destinations) {
     const key = `${d.nx},${d.ny}`
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(d)
   }
-
   for (const [, group] of groups) {
     const { nx, ny } = group[0]
     if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height) {
@@ -86,9 +87,7 @@ export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
     const target = targetAt(grid, nx, ny)
     const prism = prismAt(grid, nx, ny)
     if (target) {
-      for (const g of group) {
-        events.push({ type: 'hit', targetId: target.id, color: g.beam.color, x: nx, y: ny })
-      }
+      for (const g of group) events.push({ type: 'hit', targetId: target.id, color: g.beam.color, x: nx, y: ny })
     }
     if (prism) {
       events.push({ type: 'prism', kind: prism.kind, x: nx, y: ny })
@@ -120,34 +119,42 @@ export function stepBeam(grid: Grid, beams: Beam[]): StepResult {
         let dir = g.beam.dir
         if (prism.kind === 'bend-left') dir = rotateDir(dir, -1)
         else if (prism.kind === 'bend-right') dir = rotateDir(dir, 1)
-        else if (prism.kind === 'rotate') dir = rotateDir(dir, 1)
-        else if (prism.kind === 'mirror-slash' || prism.kind === 'mirror-backslash') dir = reflect(dir, prism.kind)
+        else if (prism.kind === 'rotate') {
+          const turns = opts.rotating ? (opts.step ?? 0) % 4 : 1
+          dir = rotateDir(dir, turns)
+        } else if (prism.kind === 'mirror-slash' || prism.kind === 'mirror-backslash') dir = reflectDir(dir, prism.kind)
         next.push({ x: nx, y: ny, dir, color: g.beam.color, id: g.beam.id })
       }
       continue
     }
     if (target) {
-      for (const g of group) {
-        next.push({ x: nx, y: ny, dir: g.beam.dir, color: g.beam.color, id: g.beam.id })
-      }
+      for (const g of group) next.push({ x: nx, y: ny, dir: g.beam.dir, color: g.beam.color, id: g.beam.id })
       continue
     }
-    // plain cell
-    for (const g of group) {
-      next.push({ x: nx, y: ny, dir: g.beam.dir, color: g.beam.color, id: g.beam.id })
-    }
+    for (const g of group) next.push({ x: nx, y: ny, dir: g.beam.dir, color: g.beam.color, id: g.beam.id })
   }
+  return next
+}
 
-  return { beams: next, events }
+/** Advance all beams one cell (or 2 cells with fastBeam). Pure: no mutation of inputs. */
+export function stepBeam(grid: Grid, beams: Beam[], opts: StepOptions = {}): StepResult {
+  const events: BeamEvent[] = []
+  let current = beams
+  const cells = opts.fastBeam ? 2 : 1
+  for (let i = 0; i < cells; i++) {
+    current = advanceOnce(grid, current, events, opts)
+    if (current.length === 0) break
+  }
+  return { beams: current, events }
 }
 
 /** Run beams until they all terminate or maxSteps reached. Returns events and final beams. */
-export function traceBeam(grid: Grid, beams: Beam[], maxSteps = 200): StepResult & { steps: number } {
+export function traceBeam(grid: Grid, beams: Beam[], maxSteps = 200, opts: StepOptions = {}): StepResult & { steps: number } {
   const allEvents: BeamEvent[] = []
   let current = beams
   let steps = 0
   while (current.length > 0 && steps < maxSteps) {
-    const r = stepBeam(grid, current)
+    const r = stepBeam(grid, current, { ...opts, step: steps })
     allEvents.push(...r.events)
     current = r.beams
     steps++

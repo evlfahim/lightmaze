@@ -17,7 +17,7 @@ export const FLOOR_RULES: FloorRule[] = [
 ]
 
 const DIR_VEC: Record<Dir, { dx: number; dy: number }> = {
-  up: { dx: 0, dy: -1 }, down: { dx: 1, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
+  up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 }
 
 function turnDir(from: Dir, to: Dir): 'bend-left' | 'bend-right' | null {
@@ -32,6 +32,14 @@ const MIX_COLORS: Color[] = ['red', 'green', 'blue', 'yellow', 'magenta', 'cyan'
 
 /** Build a guaranteed-solvable floor: a path from source to the right edge with bends and targets. */
 export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const f = generateOnce(seed + attempt, floorNum)
+    if (isSolvable(f.grid, f.rules)) return f
+  }
+  return generateOnce(seed, floorNum)
+}
+
+function generateOnce(seed: number, floorNum: number): GeneratedFloor {
   const rng = mulberry32(seed)
   const width = 10
   const height = 10
@@ -77,6 +85,7 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
   }
   const hasRotating = rules.some(r => r.id === 'rotating-prisms')
   const hasFast = rules.some(r => r.id === 'fast-beam')
+  const hasColorLocked = rules.some(r => r.id === 'color-locked-targets')
 
   // prisms at turns
   const prisms: Prism[] = []
@@ -141,7 +150,7 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
 
   // simulate once to assign each target the color the beam actually carries there
   const beams = [{ x: source.x, y: source.y, dir: source.dir, color: 'white' as Color, id: 1 }]
-  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast })
+  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast, rotating: hasRotating })
   const hitColor = new Map<string, Color>()
   for (const e of result.events) {
     if (e.type === 'hit' && !hitColor.has(e.targetId)) hitColor.set(e.targetId, e.color)
@@ -149,6 +158,7 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
   for (const t of targets) {
     const c = hitColor.get(t.id)
     if (c) t.color = c
+    else if (hasColorLocked) t.color = 'white'
   }
 
   return { grid, rules, seed, floor: floorNum }
@@ -157,9 +167,10 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
 /** Solvability: beam from source must hit every target within step limit. */
 export function isSolvable(grid: Grid, rules: FloorRule[] = []): boolean {
   const hasFast = rules.some(r => r.id === 'fast-beam')
+  const hasRotating = rules.some(r => r.id === 'rotating-prisms')
   const hasColorLocked = rules.some(r => r.id === 'color-locked-targets')
   const beams = [{ x: grid.source.x, y: grid.source.y, dir: grid.source.dir, color: 'white' as Color, id: 1 }]
-  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast })
+  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast, rotating: hasRotating })
   for (const t of grid.targets) {
     const hits = result.events.filter(e => e.type === 'hit' && e.targetId === t.id)
     if (hits.length === 0) return false
