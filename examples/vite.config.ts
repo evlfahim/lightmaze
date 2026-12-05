@@ -1,0 +1,5 @@
+import { defineConfig } from 'vite'
+export default defineConfig({
+  root: 'examples',
+  build: { outDir: '../dist-embed', emptyOutDir: true },
+})

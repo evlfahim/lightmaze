@@ -10,3 +10,5 @@ export { loadStats, saveStats, recordFloor, DEFAULT_STATS, STATS_KEY } from './s
 export type { RunStats, StorageLike } from './stats'
 export { createRun, draftUpgrades, applyUpgrade, rewind, burst, recordFire, nextFloor, isBossFloor, bossBonus, BOSS_INTERVAL, UPGRADE_POOL } from './roguelike'
 export type { RunState } from './roguelike'
+export { createGame } from './plugin'
+export type { GameHandle, GameState } from './plugin'

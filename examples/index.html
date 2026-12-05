@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LightMaze — Embed Example</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; background: #0d0f1a; color: #e8e9f0; }
+      pre { background: #171a2b; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+      h1 { font-size: 1.4rem; }
+    </style>
+  </head>
+  <body>
+    <h1>LightMaze Embed</h1>
+    <p>This page imports the pure core (<code>src/core</code>) — no Canvas UI required.</p>
+    <pre id="out">loading…</pre>
+    <script type="module">
+      import { runEmbed } from './embed'
+      const out = document.getElementById('out')
+      out.textContent = JSON.stringify(runEmbed(42, 1), null, 2)
+    </script>
+  </body>
+</html>

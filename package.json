@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "solve": "tsx scripts/solve.ts"
+    "solve": "tsx scripts/solve.ts",
+    "build:embed": "vite build --config examples/vite.config.ts"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

@@ -35,5 +35,5 @@ Keep src/core pure (types, beam simulation, seeded generator, rules, scoring) an
 - [x] 6. Add roguelike loop: floor rules, upgrade draft (1 of 3), boss floors every 3rd floor, rewind once per floor, burst mode; test draft and boss logic in core
 - [x] 7. Add accessibility and polish: high-contrast mode, reduced motion, keyboard-only controls, colorblind-safe icons, mobile layout; verify with keyboard and reduced-motion checks
 - [x] 8. Add headless solver/CLI (npm run solve) that prints solvable floors and beam paths; wire it into CI
-- [ ] 9. Add plugin entry point src/core/index.ts and a minimal embed example (plain HTML page importing the core); test the embed builds
+- [x] 9. Add plugin entry point src/core/index.ts and a minimal embed example (plain HTML page importing the core); test the embed builds
 - [ ] 10. Add README with install/run/test/build, controls, plugin usage, and screenshots placeholder; final check npm test && npm run build
