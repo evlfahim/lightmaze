@@ -1,6 +1,6 @@
-import type { Color, Dir, Grid, Prism, Target, FloorRule } from './types'
+import type { Color, Dir, Grid, Prism, PrismKind, Target, FloorRule } from './types'
 import { mulberry32, range } from './random'
-import { traceBeam } from './beam'
+import { traceBeam, reflectDir } from './beam'
 
 export interface GeneratedFloor {
   grid: Grid
@@ -17,7 +17,7 @@ export const FLOOR_RULES: FloorRule[] = [
 ]
 
 const DIR_VEC: Record<Dir, { dx: number; dy: number }> = {
-  up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
+  up: { dx: 0, dy: -1 }, down: { dx: 1, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 }
 
 function turnDir(from: Dir, to: Dir): 'bend-left' | 'bend-right' | null {
@@ -27,6 +27,8 @@ function turnDir(from: Dir, to: Dir): 'bend-left' | 'bend-right' | null {
   if (d === 3) return 'bend-left'
   return null
 }
+
+const MIX_COLORS: Color[] = ['red', 'green', 'blue', 'yellow', 'magenta', 'cyan']
 
 /** Build a guaranteed-solvable floor: a path from source to the right edge with bends and targets. */
 export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
@@ -52,7 +54,6 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
     const v = DIR_VEC[next]
     const nx = x + v.dx, ny = y + v.dy
     if (nx < 0 || ny < 0 || nx >= width || ny >= height || visited.has(`${nx},${ny}`)) {
-      // force right
       if (x + 1 < width && !visited.has(`${x + 1},${y}`)) {
         path.push({ x: x + 1, y, dir: 'right' })
         visited.add(`${x + 1},${y}`)
@@ -66,14 +67,50 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
     x = nx; y = ny
   }
 
-  // prisms at turns: cell i turns from path[i].dir to path[i+1].dir
+  // floor rules (decided before prisms so rules can gate prism kinds)
+  const ruleCount = floorNum <= 1 ? 0 : range(rng, 1, Math.min(2, 1 + Math.floor(floorNum / 3)))
+  const rules: FloorRule[] = []
+  const rulePool = [...FLOOR_RULES]
+  for (let i = 0; i < ruleCount; i++) {
+    const idx = Math.floor(rng() * rulePool.length)
+    rules.push(rulePool.splice(idx, 1)[0])
+  }
+  const hasRotating = rules.some(r => r.id === 'rotating-prisms')
+  const hasFast = rules.some(r => r.id === 'fast-beam')
+
+  // prisms at turns
   const prisms: Prism[] = []
   for (let i = 0; i < path.length - 1; i++) {
     const cur = path[i].dir
     const next = path[i + 1].dir
-    if (cur !== next) {
-      const kind = turnDir(cur, next)
-      if (kind) prisms.push({ x: path[i].x, y: path[i].y, kind })
+    if (cur === next) continue
+    const turn = turnDir(cur, next)
+    if (!turn) continue
+    const isRight = turn === 'bend-right'
+    let kind: PrismKind = turn
+    const r = rng()
+    if (hasRotating && isRight && r < 0.35) {
+      kind = 'rotate'
+    } else if (r < 0.3) {
+      const slash = reflectDir(cur, 'mirror-slash')
+      const backslash = reflectDir(cur, 'mirror-backslash')
+      if (slash === next) kind = 'mirror-slash'
+      else if (backslash === next) kind = 'mirror-backslash'
+    }
+    prisms.push({ x: path[i].x, y: path[i].y, kind })
+  }
+
+  // extra prisms on straight path cells
+  for (let i = 1; i < path.length - 1; i++) {
+    const p = path[i]
+    if (p.dir !== path[i + 1].dir) continue
+    const r = rng()
+    if (r < 0.12) {
+      prisms.push({ x: p.x, y: p.y, kind: 'split' })
+    } else if (r < 0.22) {
+      prisms.push({ x: p.x, y: p.y, kind: 'color-mix', color: MIX_COLORS[Math.floor(rng() * MIX_COLORS.length)] })
+    } else if (r < 0.28) {
+      prisms.push({ x: p.x, y: p.y, kind: 'merge' })
     }
   }
 
@@ -85,7 +122,8 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
     const idx = range(rng, 2, path.length - 1)
     targetCells.add(idx)
   }
-  const targets: Target[] = [...targetCells].sort((a, b) => a - b).map((idx, i) => ({
+  const targetIdx = [...targetCells].sort((a, b) => a - b)
+  const targets: Target[] = targetIdx.map((idx, i) => ({
     x: path[idx].x, y: path[idx].y, color: 'white' as Color, id: `t${i}`,
   }))
 
@@ -99,23 +137,33 @@ export function generateFloor(seed: number, floorNum: number): GeneratedFloor {
     }
   }
 
-  // floor rules
-  const ruleCount = floorNum <= 1 ? 0 : range(rng, 1, Math.min(2, 1 + Math.floor(floorNum / 3)))
-  const rules: FloorRule[] = []
-  const rulePool = [...FLOOR_RULES]
-  for (let i = 0; i < ruleCount; i++) {
-    const idx = Math.floor(rng() * rulePool.length)
-    rules.push(rulePool.splice(idx, 1)[0])
+  const grid: Grid = { width, height, walls, prisms, targets, source }
+
+  // simulate once to assign each target the color the beam actually carries there
+  const beams = [{ x: source.x, y: source.y, dir: source.dir, color: 'white' as Color, id: 1 }]
+  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast })
+  const hitColor = new Map<string, Color>()
+  for (const e of result.events) {
+    if (e.type === 'hit' && !hitColor.has(e.targetId)) hitColor.set(e.targetId, e.color)
+  }
+  for (const t of targets) {
+    const c = hitColor.get(t.id)
+    if (c) t.color = c
   }
 
-  const grid: Grid = { width, height, walls, prisms, targets, source }
   return { grid, rules, seed, floor: floorNum }
 }
 
 /** Solvability: beam from source must hit every target within step limit. */
-export function isSolvable(grid: Grid): boolean {
+export function isSolvable(grid: Grid, rules: FloorRule[] = []): boolean {
+  const hasFast = rules.some(r => r.id === 'fast-beam')
+  const hasColorLocked = rules.some(r => r.id === 'color-locked-targets')
   const beams = [{ x: grid.source.x, y: grid.source.y, dir: grid.source.dir, color: 'white' as Color, id: 1 }]
-  const result = traceBeam(grid, beams, 500)
-  const hitIds = new Set(result.events.filter(e => e.type === 'hit').map(e => (e as { targetId: string }).targetId))
-  return grid.targets.every(t => hitIds.has(t.id))
+  const result = traceBeam(grid, beams, hasFast ? 1000 : 500, { fastBeam: hasFast })
+  for (const t of grid.targets) {
+    const hits = result.events.filter(e => e.type === 'hit' && e.targetId === t.id)
+    if (hits.length === 0) return false
+    if (hasColorLocked && !hits.some(h => (h as { color: Color }).color === t.color)) return false
+  }
+  return true
 }

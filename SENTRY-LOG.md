@@ -14,3 +14,5 @@
 - 2026-12-05 10:06 Reviewer: 6/10. Solid, tested, buildable core with a clean plugin API, but several advertised features (floor rules, roguelike loop, colored/split/merge prisms) are implemented yet never wired into the UI or generator, leaving the game materially weaker than its pitch.
 - 2026-12-05 10:17 Step 11 attempt 1 not finished: the model stopped using the tools
 - 2026-12-05 10:33 Step 11 attempt 2 not finished: the model stopped using the tools
+- 2026-12-05 10:33 Claude Code couldn't help with step 11: Failed to authenticate: OAuth session expired and could not be refreshed
+- 2026-12-05 10:51 Step 11 attempt 3 not finished: the model stopped using the tools
