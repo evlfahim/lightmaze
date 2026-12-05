@@ -2,6 +2,34 @@
 
 A seeded browser maze where a beam of light refracts, splits, merges, and color-mixes through prisms to reach target crystals — with roguelike floors, upgrade drafts, and a headless-testable core.
 
+![Desktop gameplay](docs/screenshots/desktop.png)
+
+![Mobile gameplay](docs/screenshots/mobile.png)
+
+## Why LightMaze?
+
+| | Generic grid maze | Optics-Maze | PrismQuest | **LightMaze** |
+|---|---|---|---|---|
+| Light as the mechanic | decoration | ✓ | ✓ | ✓ |
+| Procedural floors + rules | — | ✓ | — | ✓ |
+| Roguelike loop (drafts, bosses) | — | ✓ | — | ✓ |
+| Seeded, replayable, headless-testable | — | — | ✓ | ✓ |
+| Color-mixing + resonance scoring | — | — | ✓ | ✓ |
+| Plugin-ready pure core | — | — | ✓ | ✓ |
+| Accessibility (high-contrast, reduced motion, keyboard) | — | — | — | ✓ |
+
+## Features
+
+- Beam-of-light aiming with mouse/touch/keyboard; pause, mute, EN/中文 toggle
+- True refraction: bend-left/right prisms, rotate prisms, splitters, merges, color-mixing prisms, and mirrors
+- Seeded procedural floors with stacking rules (fast beam, hidden targets, rotating prisms, color-locked targets)
+- Roguelike run structure: floor rules, 1-of-3 upgrade drafts between floors, boss floors every 3rd floor, rewind once per floor, burst mode
+- Color resonance: matching beam color doubles score; consecutive same-color hits build combos
+- Light trails that accelerate the beam; merge-light; time rewind once per floor
+- Deterministic seeded generation and replayable runs, plus a headless solver that verifies every generated floor is solvable
+- Accessibility: high-contrast mode, reduced motion, keyboard-only play, colorblind-safe target icons
+- Plugin-ready core: pure TypeScript engine with zero DOM imports, exposed as a small API
+
 ## Install
 
 ```sh
@@ -56,14 +84,6 @@ game.applyUpgrade('some-upgrade-id')
 ```
 
 See `examples/index.html` + `examples/embed.ts` for a minimal plain-HTML embed (`npm run build:embed`).
-
-## Screenshots
-
-<!-- TODO: add screenshots here -->
-
-| Gameplay | Boss floor |
-|----------|------------|
-| _screenshot placeholder_ | _screenshot placeholder_ |
 
 ## Project layout
 
