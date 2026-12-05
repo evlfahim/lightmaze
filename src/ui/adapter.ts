@@ -52,3 +52,19 @@ export class GameAdapter {
     return path
   }
 }
+
+import { createRun, draftUpgrades, applyUpgrade, rewind as coreRewind, burst as coreBurst, recordFire, nextFloor, isBossFloor, bossBonus, type RunState } from '../core'
+
+export class RunAdapter {
+  state: RunState
+  constructor(seed: number, floor = 1) { this.state = createRun(seed, floor) }
+  draft(owned: string[] = this.state.upgrades) { return draftUpgrades(this.state.seed, this.state.floor, owned) }
+  pick(id: string) { this.state = applyUpgrade(this.state, id) }
+  rewind() { const r = coreRewind(this.state); this.state = r.state; return r.used }
+  burst() { const r = coreBurst(this.state); this.state = r.state; return r.used }
+  recordFire(result: import('../core').ScoreResult, targetCount: number) {
+    this.state = recordFire(this.state, result, targetCount)
+    if (isBossFloor(this.state.floor)) this.state = { ...this.state, score: this.state.score + bossBonus(this.state.floor) }
+  }
+  next() { this.state = nextFloor(this.state) }
+}
